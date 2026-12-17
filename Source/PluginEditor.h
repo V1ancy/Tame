@@ -10,7 +10,7 @@ class TameView : public juce::Component, private juce::Timer
 public:
     explicit TameView (TameProcessor&);
     ~TameView() override;
-    static constexpr int baseW = 980, baseH = 524;
+    static constexpr int baseW = 660, baseH = 524;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -35,8 +35,7 @@ private:
 
     void drawPanel (juce::Graphics&, juce::Rectangle<int>, const juce::String& title);
     void drawKnobCaption (juce::Graphics&, const Knob&, int titleSize, int valueSize);
-    void drawAnalysis (juce::Graphics&, juce::Rectangle<int> display);
-    float response (float f, float grDb) const;
+    void drawMeter (juce::Graphics&);
 
     TameProcessor& proc;
     HardwareLookAndFeel lnf;
@@ -49,10 +48,10 @@ private:
     std::unique_ptr<ButtonAtt> tipsAtt, deltaAtt, bypassAtt;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
-    juce::Rectangle<int> limPanel, anaPanel, optPanel, display, shapeCol, stereoCol, outCol, maxRect;
+    juce::Rectangle<int> limPanel, grPanel, optPanel, display, shapeCol, stereoCol, outCol, maxRect;
 
     // smoothed values for display
-    float grA = 0, grB = 0, hfLevel = -100;
+    float grA = 0, grB = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TameView)
 };

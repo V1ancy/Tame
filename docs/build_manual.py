@@ -90,9 +90,8 @@ P("Tame fonctionne en stéréo, à toutes les fréquences d'échantillonnage cou
 # ------------------------------------------------------------------ 3
 P("3. Prise en main en une minute", h1)
 P("<b>1.</b> Insérez Tame dans la chaîne de mastering, avant Smooth et le limiteur final.")
-P("<b>2.</b> Lancez le passage le plus brillant du morceau. Sur la barre <b>Aigus</b> de l'écran, le trait rouge est le "
-  "seuil : tournez <b>Seuil</b> jusqu'à ce que les crêtes de la barre le dépassent légèrement. La courbe de l'écran se creuse "
-  "dans les aigus : c'est la réduction appliquée à cet instant.")
+P("<b>2.</b> Lancez le passage le plus brillant du morceau et descendez <b>Seuil</b> jusqu'à ce que les premières LED "
+  "de l'indicateur de réduction s'allument : chaque LED vaut 1 dB de réduction des aigus.")
 P("<b>3.</b> Visez une réduction de 0 à 1 dB la plupart du temps, qui monte vers 3 à 6 dB seulement sur les passages "
   "fatigants. Si Tame travaille en continu, le seuil est trop bas.")
 P("<b>4.</b> Activez <b>Delta</b> : vous n'entendez plus que ce qui est retiré. On doit y entendre des queues de sibilantes "
@@ -100,7 +99,7 @@ P("<b>4.</b> Activez <b>Delta</b> : vous n'entendez plus que ce qui est retiré.
 P("<b>5.</b> Ajustez <b>Fréquence</b> selon ce qui gêne (5 à 8 kHz pour les sibilantes, 8 à 12 kHz pour les hats et les "
   "cymbales) et <b>Attaque</b> selon ce qu'il faut préserver.")
 S.append(Spacer(1, 6))
-S.append(Image(os.path.join(HERE, "interface.png"), width=170 * mm, height=170 * mm * 524 / 980))
+S.append(Image(os.path.join(HERE, "interface.png"), width=170 * mm, height=170 * mm * 524 / 660))
 P("L'interface de Tame, sur un programme avec kick, caisse claire et souffle.", small)
 
 # ------------------------------------------------------------------ 4
@@ -153,14 +152,13 @@ table([
 ], [32 * mm, 42 * mm, 96 * mm])
 
 # ------------------------------------------------------------------ 6
-P("6. Lire l'écran d'analyse", h1)
-P("La barre <b>Aigus</b>, à gauche, montre l'énergie de la zone surveillée ; le trait rouge marque le seuil. Quand la barre "
-  "le dépasse, Tame réduit.")
-P("Le graphique montre la courbe d'égalisation appliquée à l'instant, de 1 à 20 kHz et de 0 à −15 dB : plus elle se creuse, "
-  "plus la réduction est forte. La courbe en pointillé garde la plus forte réduction atteinte. En M/S, deux courbes "
-  "s'affichent, ambre pour le centre et bleue pour les côtés ; en Side seul, seule la bleue.")
-P("Les relevés en bas donnent la <b>Réduction</b> en cours, le <b>Max</b> atteint depuis l'ouverture (un clic le remet à zéro, "
-  "ainsi que la courbe en pointillé) et la <b>Latence</b>, qui n'apparaît qu'en anticipation.")
+P("6. Lire l'indicateur de réduction", h1)
+P("Une colonne de 15 LED, une par dB, de 1 à 15 dB (la réduction maximale de Tame) : plus elle descend, plus les aigus "
+  "sont réduits. Les LED passent au rouge au-delà de 9 dB. La LED entourée garde la plus forte réduction atteinte. "
+  "En mode Lié, une seule colonne (L+R) ; en M/S, une colonne pour le centre (MID) et une pour les côtés (SIDE) ; "
+  "en Side seul, seule la colonne SIDE.")
+P("À droite, la <b>Réduction</b> en cours, le <b>Max</b> atteint depuis l'ouverture (un clic le remet à zéro, ainsi que la "
+  "LED entourée) et la <b>Latence</b>, qui n'apparaît qu'en anticipation.")
 
 # ------------------------------------------------------------------ 7
 P("7. Dans la chaîne de mastering", h1)
@@ -184,7 +182,7 @@ table([
     ["Hats et cymbales", "Seuil −22 dB, 9 kHz, +10 ms", "Queues de cymbales et hats denses, attaques préservées."],
     ["Vinyle (side)", "Seuil −24 dB, 5 kHz, −2 ms, Side seul", "Version vinyle : aigus stéréo contenus, centre intact."],
 ], [36 * mm, 66 * mm, 68 * mm])
-P("Le seuil dépend du niveau des aigus de votre master : ajustez-le toujours avec la barre Aigus et le Delta.", small)
+P("Le seuil dépend du niveau des aigus de votre master : ajustez-le toujours avec les LED de réduction et le Delta.", small)
 
 # ------------------------------------------------------------------ 9
 S.append(CondPageBreak(90 * mm))
@@ -204,8 +202,8 @@ table([
 
 # ------------------------------------------------------------------ 10
 P("10. Questions fréquentes", h1)
-P("<b>Tame ne fait rien.</b> Le seuil est au-dessus de l'énergie des aigus : descendez-le jusqu'à ce que la barre Aigus "
-  "dépasse le trait rouge sur les passages brillants. Vérifiez aussi la fréquence : à 12 kHz, des sibilantes vers 6 kHz "
+P("<b>Tame ne fait rien.</b> Le seuil est au-dessus de l'énergie des aigus : descendez-le jusqu'à ce que les LED de réduction "
+  "s'allument sur les passages brillants. Vérifiez aussi la fréquence : à 12 kHz, des sibilantes vers 6 kHz "
   "passent sous le détecteur.")
 P("<b>Le morceau s'éteint.</b> Le seuil est trop bas et Tame travaille en continu : remontez-le jusqu'à ce que la réduction "
   "retombe vers 0 entre les passages fatigants.")

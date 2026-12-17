@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include <complex>
 
 namespace
 {
@@ -98,7 +97,7 @@ TameView::TameView (TameProcessor& p) : proc (p)
         addAndMakeVisible (stereoBtn[i]);
     }
 
-    deltaBtn.setButtonText (fr ("Delta (écouter ce qui est retiré)"));
+    deltaBtn.setButtonText ("Delta");
     deltaBtn.setTooltip (fr ("N'écoute que ce que Tame retire. Doit ressembler à des queues de sibilantes et de cymbales, "
                              "sans attaques franches ni musique reconnaissable."));
     addAndMakeVisible (deltaBtn);
@@ -162,9 +161,9 @@ void TameView::resized()
 
     // ---- panels
     limPanel = { 20, 70, 262, 316 };
-    anaPanel = { 296, 70, 664, 316 };
-    optPanel = { 20, 400, 940, 104 };
-    display = { 312, 98, 632, 272 };
+    grPanel = { 296, 70, 344, 316 };
+    optPanel = { 20, 400, 620, 104 };
+    display = { 312, 98, 140, 272 };
 
     thrKnob.slider.setBounds (151 - 66, 112, 132, 132);
     freqKnob.slider.setBounds (90 - 31, 292, 62, 62);
@@ -172,10 +171,10 @@ void TameView::resized()
 
     shapeCol = { 36, 436, 200, 60 };
     stereoCol = { 272, 436, 300, 60 };
-    outCol = { 608, 436, 336, 60 };
+    outCol = { 468, 322, 156, 48 };
     for (int i = 0; i < 2; ++i) shapeBtn[i].setBounds (shapeCol.getX() + i * 100, 456, 96, 28);
     for (int i = 0; i < 3; ++i) stereoBtn[i].setBounds (stereoCol.getX() + i * 100, 456, 96, 28);
-    deltaBtn.setBounds (outCol.getX(), 457, outCol.getWidth(), 26);
+    deltaBtn.setBounds (outCol.getX(), outCol.getY() + 20, outCol.getWidth(), 26);
 }
 
 void TameView::timerCallback()
@@ -194,7 +193,6 @@ void TameView::timerCallback()
     auto follow = [] (float& v, float target) { v = target > v ? target : v + 0.2f * (target - v); };
     follow (grA, proc.engine.grA.load());
     follow (grB, proc.engine.grB.load());
-    follow (hfLevel, proc.engine.hfLevelDb.load());
     repaint();
 }
 
@@ -240,138 +238,86 @@ void TameView::drawKnobCaption (juce::Graphics& g, const Knob& k, int titleSize,
     g.drawText (paramText (k.paramId), b.getCentreX() - 60, b.getBottom() + 1, 120, valueSize + 6, juce::Justification::centred);
 }
 
-// magnitude (dB) of the dynamic EQ at frequency f for a given reduction (analog prototype of the engine's filters)
-float TameView::response (float f, float grDb) const
-{
-    const double fc = proc.engine.curFreq.load(), g = std::pow (10.0, -grDb / 20.0);
-    std::complex<double> H;
-    const double r = f / fc;
-    if ((int) param ("shape") == 0) H = std::complex<double> (0, r) / std::complex<double> (1, r);
-    else H = std::complex<double> (0, r) / std::complex<double> (1 - r * r, r);
-    return (float) (20.0 * std::log10 (std::abs (1.0 + (g - 1.0) * H) + 1e-12));
-}
-
-void TameView::drawAnalysis (juce::Graphics& g, juce::Rectangle<int> d)
+// Gain reduction meter, one LED per dB down to 15 dB (the engine's maximum), like the LED ladders of
+// Maselec units. One column when linked, Mid and Side in M/S, Side alone in Side mode. The held maximum
+// stays outlined until it is reset.
+void TameView::drawMeter (juce::Graphics& g)
 {
     using namespace juce;
-    ui::drawDisplay (g, d.toFloat(), 4.0f);
-    auto& e = proc.engine;
+    ui::drawDisplay (g, display.toFloat(), 4.0f);
     const int st = (int) param ("stereo");
+    const float mx = proc.engine.grMaxDb.load();
+    constexpr int numLeds = 15;
+    const float top = (float) display.getY() + 30, pitch = 15.6f, ledH = 9.0f, ledW = 28.0f;
 
-    // ---- left bar: high-frequency level with the threshold
+    struct Col { float gr; const char* label; };
+    Col cols[2]; int nCols = 0;
+    if (st == 0)      cols[nCols++] = { grA, "L+R" };
+    else if (st == 1) { cols[nCols++] = { grA, "MID" }; cols[nCols++] = { grB, "SIDE" }; }
+    else              cols[nCols++] = { grB, "SIDE" };
+
+    // dB scale
+    g.setFont (ui::font (9.0f, 2));
+    for (int k : { 1, 3, 6, 9, 12, 15 })
     {
-        auto r = Rectangle<float> ((float) d.getX() + 14, (float) d.getY() + 30, 30, (float) d.getHeight() - 62);
         g.setColour (ui::dispSub);
-        g.setFont (ui::font (9.0f, 3, 0.1f));
-        g.drawText ("AIGUS", r.withHeight (12).translated (0, -18).expanded (12, 0), Justification::centred);
-        auto bar = r.withSizeKeepingCentre (10.0f, r.getHeight());
-        g.setColour (ui::dispLine);
-        g.fillRect (bar);
-        auto norm = [] (float db) { return jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f); };
-        g.setGradientFill (ColourGradient (ui::amber, 0, bar.getY(), ui::dispInk, 0, bar.getBottom(), false));
-        g.fillRect (bar.withTop (bar.getBottom() - bar.getHeight() * norm (hfLevel)));
-        const float ty = bar.getBottom() - bar.getHeight() * norm (param ("threshold"));
-        g.setColour (ui::warn);
-        g.drawLine (bar.getX() - 4, ty, bar.getRight() + 4, ty, 1.5f);
-        g.setColour (ui::dispSub);
-        g.setFont (ui::font (10.0f, 2));
-        g.drawText (hfLevel < -99 ? fr ("\xe2\x88\x92\xe2\x88\x9e") : num (hfLevel, 1), r.withY (r.getBottom() + 4).withHeight (14).expanded (14, 0), Justification::centred);
+        g.drawText (String (k), display.getX() + 6, (int) (top + (k - 1) * pitch + ledH * 0.5f) - 6, 22, 12, Justification::centredRight);
     }
 
-    // ---- graph: what the dynamic EQ is doing right now
-    const auto gr = Rectangle<float> ((float) d.getX() + 66, (float) d.getY() + 18, (float) d.getWidth() - 86, 176);
-    const float fMin = 1000.0f, fMax = 20000.0f, dbMin = -15.0f;
-    auto xOf = [&] (float f) { return gr.getX() + gr.getWidth() * std::log (f / fMin) / std::log (fMax / fMin); };
-    auto yOf = [&] (float db) { return gr.getY() + gr.getHeight() * jlimit (0.0f, 1.0f, db / dbMin); };
-
-    g.setFont (ui::font (8.5f, 2));
-    for (float db : { 0.0f, -3.0f, -6.0f, -9.0f, -12.0f, -15.0f })
+    const float x0 = nCols == 1 ? (float) display.getX() + 64 : (float) display.getX() + 46;
+    for (int c = 0; c < nCols; ++c)
     {
-        g.setColour (ui::dispLine);
-        g.drawHorizontalLine ((int) yOf (db), gr.getX(), gr.getRight());
+        const float x = x0 + c * (ledW + 14);
         g.setColour (ui::dispSub);
-        g.drawText (db > -0.5f ? String ("0") : num (db, 0), (int) gr.getX() - 26, (int) yOf (db) - 6, 22, 12, Justification::centredRight);
-    }
-    for (float f : { 2000.0f, 5000.0f, 10000.0f, 20000.0f })
-    {
-        g.setColour (ui::dispLine);
-        g.drawVerticalLine ((int) xOf (f), gr.getY(), gr.getBottom());
-        g.setColour (ui::dispSub);
-        g.drawText (num (f / 1000.0f, 0) + "k", (int) xOf (f) - 14, (int) gr.getBottom() + 2, 28, 12, Justification::centred);
-    }
-
-    auto curve = [&] (float grDb)
-    {
-        Path p;
-        for (int i = 0; i <= 120; ++i)
+        g.setFont (ui::font (8.5f, 3, 0.1f));
+        g.drawText (cols[c].label, (int) x - 10, (int) top - 18, (int) ledW + 20, 12, Justification::centred);
+        for (int k = 1; k <= numLeds; ++k)
         {
-            const float f = fMin * std::pow (fMax / fMin, (float) i / 120.0f);
-            const float x = xOf (f), y = yOf (response (f, grDb));
-            if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+            const auto r = Rectangle<float> (x, top + (k - 1) * pitch, ledW, ledH);
+            const Colour on = k > 9 ? ui::warn : ui::amber;
+            if (cols[c].gr >= k - 0.5f)
+            {
+                g.setColour (on.withAlpha (0.25f));
+                g.fillRoundedRectangle (r.expanded (2.0f), 3.0f);
+                g.setColour (on);
+                g.fillRoundedRectangle (r, 2.0f);
+            }
+            else
+            {
+                g.setColour (ui::dispLine);
+                g.fillRoundedRectangle (r, 2.0f);
+                if (mx > 0.05f && k == jlimit (1, numLeds, roundToInt (mx)))
+                {
+                    g.setColour (on.withAlpha (0.8f));
+                    g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, 1.0f);
+                }
+            }
         }
-        return p;
-    };
-
-    // held maximum (faint), then the current curve(s)
-    const float mx = e.grMaxDb.load();
-    if (mx > 0.05f)
-    {
-        g.setColour (ui::dispSub.withAlpha (0.6f));
-        Path dashed; const float dash[] = { 3.0f, 3.0f };
-        PathStrokeType (1.0f).createDashedStroke (dashed, curve (mx), dash, 2);
-        g.fillPath (dashed);
-    }
-    auto drawCurve = [&] (float grDb, Colour col)
-    {
-        auto p = curve (grDb);
-        Path fill (p);
-        fill.lineTo (gr.getRight(), gr.getY()); fill.lineTo (gr.getX(), gr.getY()); fill.closeSubPath();
-        g.setColour (col.withAlpha (0.14f));
-        g.fillPath (fill);
-        g.setColour (col);
-        g.strokePath (p, PathStrokeType (1.8f));
-    };
-    if (st == 0) drawCurve (grA, ui::amber);
-    else
-    {
-        if (st == 1) drawCurve (grA, ui::amber);
-        drawCurve (grB, ui::cool);
-    }
-    // frequency marker
-    g.setColour (ui::dispInk.withAlpha (0.5f));
-    const float fx = xOf (e.curFreq.load());
-    g.drawLine (fx, gr.getY(), fx, gr.getY() + 6, 1.2f);
-
-    if (st != 0)
-    {
-        g.setFont (ui::font (9.0f, 3, 0.1f));
-        if (st == 1) { g.setColour (ui::amber); g.drawText ("MID", (int) gr.getRight() - 90, (int) gr.getY() + 4, 40, 12, Justification::centredRight); }
-        g.setColour (ui::cool); g.drawText ("SIDE", (int) gr.getRight() - 44, (int) gr.getY() + 4, 40, 12, Justification::centredRight);
     }
 
-    // ---- readouts
-    struct R { const char* label; String value; Colour col; };
-    const float now = std::max (grA, st == 2 ? grB : std::max (grA, grB));
+    // readouts, on the face
+    const float now = st == 0 ? grA : st == 1 ? std::max (grA, grB) : grB;
     const int lat = proc.getLatencySamples();
     const double sr = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
-    const R rd[3] = { { "RÉDUCTION", num (-now, 1) + " dB", ui::dispInk },
-                      { "MAX", mx > 0.05f ? num (-mx, 1) + " dB" : String (fr ("\xe2\x80\x94")), mx > 0.05f ? ui::amber : ui::dispSub },
-                      { "LATENCE", lat > 0 ? num ((float) (lat * 1000.0 / sr), 1) + " ms" : String ("0"), ui::dispInk } };
-    const float rx = gr.getX(), cw = gr.getWidth() / 3.0f, ry = gr.getBottom() + 26;
+    struct R { const char* label; String value; Colour col; };
+    const R rd[3] = { { "RÉDUCTION", num (-now, 1) + " dB", ui::ink },
+                      { "MAX", mx > 0.05f ? num (-mx, 1) + " dB" : String (fr ("\xe2\x80\x94")), mx > 0.05f ? ui::ink : ui::sub },
+                      { "LATENCE", lat > 0 ? num ((float) (lat * 1000.0 / sr), 1) + " ms" : String ("0"), ui::ink } };
+    const int rx = 468, rw = 156;
     for (int i = 0; i < 3; ++i)
     {
-        const float x = rx + cw * (float) i;
-        g.setColour (ui::dispSub);
-        g.setFont (ui::font (9.0f, 3, 0.12f));
-        g.drawText (fr (rd[i].label), (int) x, (int) ry, (int) cw, 12, Justification::centredLeft);
+        const int y = 104 + i * 64;
+        g.setColour (ui::sub);
+        g.setFont (ui::font (9.5f, 3, 0.16f));
+        g.drawText (fr (rd[i].label), rx, y, rw, 12, Justification::centredLeft);
         g.setColour (rd[i].col);
-        g.setFont (ui::font (16.0f, 2));
-        g.drawText (rd[i].value, (int) x, (int) ry + 13, (int) cw, 22, Justification::centredLeft);
+        g.setFont (ui::font (18.0f, 2));
+        g.drawText (rd[i].value, rx, y + 14, rw, 24, Justification::centredLeft);
     }
-    maxRect = Rectangle<float> (rx + cw, ry - 2, cw * 0.6f, 40).toNearestInt();
-    g.setColour (ui::dispSub.withAlpha (0.7f));
+    maxRect = { rx, 166, rw, 56 };
+    g.setColour (ui::sub.withAlpha (0.8f));
     g.setFont (ui::font (8.5f, 2, 0.04f));
-    g.drawText (fr ("clic pour remettre à zéro"), (int) (rx + cw), (int) ry + 36, (int) cw, 12, Justification::centredLeft);
+    g.drawText (fr ("clic pour remettre à zéro"), rx, 206, rw, 12, Justification::centredLeft);
 }
 
 void TameView::paint (juce::Graphics& g)
@@ -406,11 +352,11 @@ void TameView::paint (juce::Graphics& g)
         drawKnobCaption (g, attKnob, 10, 12);
     }
 
-    drawPanel (g, anaPanel, "ANALYSE");
-    drawAnalysis (g, display);
+    drawPanel (g, grPanel, fr ("RÉDUCTION"));
+    drawMeter (g);
+    caption (g, outCol.withHeight (14), "SORTIE");
 
     drawPanel (g, optPanel, "OPTIONS");
     caption (g, shapeCol.withHeight (14), "FORME");
     caption (g, stereoCol.withHeight (14), fr ("STÉRÉO"));
-    caption (g, outCol.withHeight (14), "SORTIE");
 }
