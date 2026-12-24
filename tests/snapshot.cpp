@@ -1,4 +1,5 @@
 // Renders the editor to PNG after running programme material through the full processor (no window needed)
+// Usage: TameSnapshot out.png [parameter=value ...]   e.g. stereo=1 attack=-3
 #include "../Source/PluginProcessor.h"
 #define private public
 #include "../Source/PluginEditor.h"
@@ -10,6 +11,12 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+    for (int i = 2; i < argc; ++i)
+    {
+        const juce::String arg (argv[i]);
+        if (auto* prm = static_cast<TameProcessor*> (p.get())->apvts.getParameter (arg.upToFirstOccurrenceOf ("=", false, false)))
+            prm->setValueNotifyingHost (prm->convertTo0to1 (arg.fromFirstOccurrenceOf ("=", false, false).getFloatValue()));
+    }
     p->setPlayConfigDetails (2, 2, 48000, 512);
     p->prepareToPlay (48000, 512);
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; juce::Random rnd (3);

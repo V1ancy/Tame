@@ -10,7 +10,7 @@ class TameView : public juce::Component, private juce::Timer
 public:
     explicit TameView (TameProcessor&);
     ~TameView() override;
-    static constexpr int baseW = 660, baseH = 524;
+    static constexpr int baseW = 660, baseH = 470;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -25,6 +25,7 @@ private:
         juce::Slider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
         std::unique_ptr<SliderAtt> att;
         juce::String paramId, title;
+        int radius = 0;
     };
 
     void timerCallback() override;
@@ -33,12 +34,12 @@ private:
     float param (const juce::String& id) const;
     juce::String paramText (const juce::String& id) const;
 
-    void drawPanel (juce::Graphics&, juce::Rectangle<int>, const juce::String& title);
-    void drawKnobCaption (juce::Graphics&, const Knob&, int titleSize, int valueSize);
+    void drawKnobCaption (juce::Graphics&, const Knob&);
+    void drawSegment (juce::Graphics&, juce::Rectangle<int> track, const juce::String& title);
     void drawMeter (juce::Graphics&);
 
     TameProcessor& proc;
-    HardwareLookAndFeel lnf;
+    WashLookAndFeel lnf;
 
     Knob thrKnob, freqKnob, attKnob;
 
@@ -48,10 +49,11 @@ private:
     std::unique_ptr<ButtonAtt> tipsAtt, deltaAtt, bypassAtt;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
-    juce::Rectangle<int> limPanel, grPanel, optPanel, display, shapeCol, stereoCol, outCol, maxRect;
+    juce::Rectangle<int> grPanel, shapeTrack, stereoTrack, outTrack, maxRect;
 
     // smoothed values for display
     float grA = 0, grB = 0;
+    juce::int64 meterState = -1;   // what the meter last showed: it is redrawn only when that changes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TameView)
 };
