@@ -46,6 +46,10 @@ TameView::TameView (TameProcessor& p) : proc (p)
                    "À 0 : réaction immédiate. En négatif : anticipation, la réduction tombe avant le son "
                    "(ajoute autant de latence, compensée par le séquenceur)."));
 
+    setupKnob (maxKnob, "maxgr", fr ("réduction max"),
+               fr ("Réduction maximale : quoi qu'il arrive, les aigus ne baissent jamais de plus que cette valeur. "
+                   "2 à 3 dB sur un master, davantage sur une voix ou une piste seule."));
+
     // header
     presetBox.addItemList (TameProcessor::presetNames(), 1);
     presetBox.setTextWhenNothingSelected ("Presets");
@@ -168,12 +172,13 @@ void TameView::resized()
         k.slider.setBounds (cx - s / 2, cy - s / 2, s, s);
         k.radius = R;
     };
-    knob (thrKnob, 140, 262, 60);
-    knob (freqKnob, 300, 150, 27);
-    knob (attKnob, 300, 300, 27);
+    knob (thrKnob, 134, 262, 60);
+    knob (freqKnob, 290, 150, 27);
+    knob (attKnob, 398, 150, 27);
+    knob (maxKnob, 344, 300, 27);
 
-    grPanel = { 398, 62, 236, 314 };
-    maxRect = { 538, 322, 90, 46 };
+    grPanel = { 486, 62, 236, 314 };
+    maxRect = { 626, 322, 90, 46 };
 
     // ---- segments
     auto segment = [] (juce::TextButton* b, std::initializer_list<int> widths, int x, juce::Rectangle<int>& track)
@@ -182,8 +187,8 @@ void TameView::resized()
         for (int w : widths) { b++->setBounds (track.getRight(), track.getY(), w, track.getHeight()); track.setWidth (track.getWidth() + w); }
     };
     segment (shapeBtn, { 58, 66 }, 24, shapeTrack);
-    segment (stereoBtn, { 42, 48, 82 }, 278, stereoTrack);
-    outTrack = { 578, 422, 58, 30 };
+    segment (stereoBtn, { 42, 48, 82 }, 322, stereoTrack);
+    outTrack = { 666, 422, 58, 30 };
     deltaBtn.setBounds (outTrack);
 }
 
@@ -244,7 +249,7 @@ void TameView::drawSegment (juce::Graphics& g, juce::Rectangle<int> track, const
     g.drawText (title, track.getX() + 4, track.getY() - 23, 120, 18, juce::Justification::centredLeft, false);
 }
 
-// Gain reduction meter, one LED per dB down to 15 dB (the engine's maximum), like the LED ladders of
+// Gain reduction meter (what the sound really loses), one LED per dB down to 15 dB, like the LED ladders of
 // Maselec units. One column when linked, Mid and Side in M/S, Side alone in Side mode. The held maximum
 // stays half lit until it is reset.
 void TameView::drawMeter (juce::Graphics& g)
@@ -292,14 +297,14 @@ void TameView::drawMeter (juce::Graphics& g)
     }
 
     // readouts
-    const int rx = 538, rw = 92;
+    const int rx = 626, rw = 92;
     auto line = [&] (const String& t, int y, float size, int weight, Colour col)
     {
         g.setColour (col);
         g.setFont (ui::font (size, weight));
         g.drawText (t, rx, y, rw, roundToInt (size * 1.3f), Justification::centredLeft, false);
     };
-    line (fr ("réduction"), 77, 14.0f, 2, ui::ink);
+    line (fr ("instant"), 77, 14.0f, 2, ui::ink);
     line (num (-now, 1), 95, 34.0f, 2, ui::ink);
     line ("dB", 139, 13.0f, 1, ui::ink);
     if (const int lat = proc.getLatencySamples(); lat > 0)                        // only when the attack looks ahead
@@ -324,7 +329,7 @@ void TameView::paint (juce::Graphics& g)
     g.setFont (ui::font (13.0f, 1));
     g.drawText ("dietcoke audio", 32, 112, 160, 17, Justification::centredLeft, false);
 
-    for (auto* k : { &thrKnob, &freqKnob, &attKnob }) drawKnobCaption (g, *k);
+    for (auto* k : { &thrKnob, &freqKnob, &attKnob, &maxKnob }) drawKnobCaption (g, *k);
     drawMeter (g);
     drawSegment (g, shapeTrack, "forme");
     drawSegment (g, stereoTrack, fr ("stéréo"));

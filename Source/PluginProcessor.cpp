@@ -37,7 +37,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TameProcessor::createLayout(
     auto thrAttr = AudioParameterFloatAttributes().withLabel ("dB")
                        .withStringFromValueFunction ([] (float v, int) { return num (v, 1) + " dB"; })
                        .withValueFromStringFunction ([] (const String& t) { return parseNum (t); });
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "threshold", 1 }, "Seuil", NormalisableRange<float> (-48.0f, 0.0f, 0.1f), -20.0f, thrAttr));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "threshold", 1 }, "Seuil", NormalisableRange<float> (-48.0f, 0.0f, 0.1f), -30.0f, thrAttr));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "maxgr", 1 }, u8 ("R\xc3\xa9" "duction max"), NormalisableRange<float> (0.5f, 15.0f, 0.1f), 6.0f, thrAttr));
 
     auto freqAttr = AudioParameterFloatAttributes().withLabel ("Hz")
                         .withStringFromValueFunction ([] (float v, int) { return num (v / 1000.0f, 1) + " kHz"; })
@@ -68,6 +69,7 @@ void TameProcessor::updateEngineParams()
     auto v = [this] (const char* id) { return (double) apvts.getRawParameterValue (id)->load(); };
     tame::Engine::Params p;
     p.threshold = v ("threshold");
+    p.maxGrDb = v ("maxgr");
     p.freq = v ("freq");
     p.attackMs = v ("attack");
     p.shape = juce::jlimit (0, 1, (int) v ("shape"));
@@ -115,7 +117,10 @@ void TameProcessor::setStateInformation (const void* data, int size)
         {
             auto state = juce::ValueTree::fromXml (*xml);
             uiScale = juce::jlimit (0.6f, 1.6f, (float) (double) state.getProperty ("editorScale", 1.0));
+            // sessions saved before 1.2 had no maximum knob: they keep the 15 dB they were made with
+            const bool old = ! state.getChildWithProperty ("id", "maxgr").isValid();
             apvts.replaceState (state);
+            if (old) if (auto* m = apvts.getParameter ("maxgr")) m->setValueNotifyingHost (m->convertTo0to1 (15.0f));
         }
 }
 
@@ -148,10 +153,10 @@ void TameProcessor::applyPreset (int index)
 
     switch (index)
     {
-        case 1: set ("threshold", -16.0f); set ("freq", 7000.0f); set ("attack", 8.0f); break;
-        case 2: set ("threshold", -24.0f); set ("freq", 7000.0f); set ("attack", 0.0f); set ("shape", 1); break;
-        case 3: set ("threshold", -22.0f); set ("freq", 9000.0f); set ("attack", 10.0f); break;
-        case 4: set ("threshold", -24.0f); set ("freq", 5000.0f); set ("attack", -2.0f); set ("stereo", 2); break;
+        case 1: set ("threshold", -32.0f); set ("maxgr", 3.0f); set ("freq", 6000.0f); set ("attack", 8.0f); break;
+        case 2: set ("threshold", -30.0f); set ("maxgr", 9.0f); set ("freq", 7000.0f); set ("attack", 0.0f); set ("shape", 1); break;
+        case 3: set ("threshold", -34.0f); set ("maxgr", 6.0f); set ("freq", 8000.0f); set ("attack", 10.0f); break;
+        case 4: set ("threshold", -36.0f); set ("maxgr", 9.0f); set ("freq", 5000.0f); set ("attack", -2.0f); set ("stereo", 2); break;
         default: break;
     }
 }

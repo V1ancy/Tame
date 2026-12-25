@@ -10,7 +10,7 @@ class TameView : public juce::Component, private juce::Timer
 public:
     explicit TameView (TameProcessor&);
     ~TameView() override;
-    static constexpr int baseW = 660, baseH = 470;
+    static constexpr int baseW = 748, baseH = 470;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -41,7 +41,7 @@ private:
     TameProcessor& proc;
     WashLookAndFeel lnf;
 
-    Knob thrKnob, freqKnob, attKnob;
+    Knob thrKnob, freqKnob, attKnob, maxKnob;
 
     juce::ComboBox presetBox;
     juce::TextButton abBtn[2], copyBtn, bypassBtn { "Bypass" }, shapeBtn[2], stereoBtn[3];

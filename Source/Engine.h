@@ -3,7 +3,7 @@
 // Signal flow, per sample (stereo, or mid/side):
 //   detector: 2nd-order high-pass (shelf mode) or band-pass Q 1 (bell mode) at the chosen frequency,
 //             mean-square follower (3 ms). Stereo link = average of the two channels' power.
-//   gain computer: threshold, 6 dB soft knee, ratio 8:1, 15 dB maximum.
+//   gain computer: threshold, 6 dB soft knee, ratio 8:1, never more than the user's maximum (up to 15 dB).
 //   timing: the reduction is applied "attack" ms after the detector asks for it, so the attack of a
 //           sound passes untouched and only its sustain is lowered. A negative attack delays the audio
 //           instead (lookahead): the reduction then lands before the sound.
@@ -16,6 +16,8 @@
 //           bell:  H = band-pass Q 1 (constant 0 dB peak).
 //           When nothing is reduced, g = 1 and the output is the input, bit for bit.
 //   delta: (1 - g) * H(x), what is removed.
+//   meter: what the sound really loses in the detected band, measured on the audio, not what the gain computer asks
+//          for (a gentle shelf lowers the band around its corner by less than its full depth).
 #pragma once
 
 #include <algorithm>
@@ -97,7 +99,8 @@ public:
     struct Params
     {
         double freq = 6000.0;      // Hz, 2 - 16 kHz
-        double threshold = -20.0;  // dB
+        double threshold = -30.0;  // dB
+        double maxGrDb = 6.0;      // dB, 0.5 - 15: most that can ever be removed
         double attackMs = 6.0;     // -5 (lookahead) .. 20 (attack preserved)
         int shape = 0;             // 0 shelf, 1 bell
         int stereo = 0;            // 0 linked, 1 M/S, 2 side only
@@ -110,7 +113,8 @@ public:
     // ---- for the editor (audio thread writes, GUI thread reads)
     std::atomic<float> grNowDb { 0 }, grMaxDb { 0 }, grA { 0 }, grB { 0 }, hfLevelDb { -100 }, curFreq { 6000 };
     std::atomic<bool> resetMax { false };
-    double lastGrDb = 0;   // for the tests: reduction of the last sample (max of the two channels)
+    double lastGrDb = 0;     // for the tests: gain asked for at the last sample (max of the two channels)
+    double lastRealDb = 0;   // for the tests: what the meter shows
 
     void prepare (double sampleRate)
     {
@@ -118,7 +122,7 @@ public:
         grDelay[0].setup ((int) std::ceil ((maxAttackMs + maxLookaheadMs) * 0.001 * sr) + 2);
         grDelay[1].setup ((int) std::ceil ((maxAttackMs + maxLookaheadMs) * 0.001 * sr) + 2);
         for (auto& d : sigDelay) d.setup ((int) std::ceil (maxLookaheadMs * 0.001 * sr) + 2);
-        for (int c = 0; c < 2; ++c) { det[c].reset(); bell[c].reset(); shelf[c].reset(); ms[c] = 0; gf[c] = gs[c] = 0; }
+        for (int c = 0; c < 2; ++c) { det[c].reset(); bell[c].reset(); shelf[c].reset(); mIn[c].reset(); mOut[c].reset(); pIn[c] = pOut[c] = 0; ms[c] = 0; gf[c] = gs[c] = 0; }
         cEnv = onePoleCoef (3.0, sr);
         caf = onePoleCoef (1.0, sr); crf = onePoleCoef (40.0, sr);
         cas = onePoleCoef (80.0, sr); crs = onePoleCoef (400.0, sr);
@@ -140,7 +144,7 @@ public:
         {
             fresh = false;
             freqNow = cur.freq; shapeNow = cur.shape; design();
-            thr = cur.threshold; bypassMix = cur.bypass ? 1.0 : 0.0;
+            thr = cur.threshold; mxg = cur.maxGrDb; bypassMix = cur.bypass ? 1.0 : 0.0;
         }
     }
 
@@ -165,6 +169,7 @@ public:
             if (! std::isfinite (in[0])) in[0] = 0;
             if (! std::isfinite (in[1])) in[1] = 0;
             thr += (1 - cThr) * (cur.threshold - thr);
+            mxg += (1 - cThr) * (std::clamp (cur.maxGrDb, 0.0, maxGr) - mxg);
             bypassMix += (1 - cMix) * ((cur.bypass ? 1.0 : 0.0) - bypassMix);
 
             double a = in[0], b = in[1];
@@ -197,7 +202,7 @@ public:
                 dry[0] = sigDelay[4].process (in[0], la); dry[1] = sigDelay[5].process (in[1], la);
             }
 
-            double out[2], g[2], grdb[2];
+            double out[2], g[2], grdb[2], real[2];
             for (int c = 0; c < 2; ++c)
             {
                 const double delayed = grDelay[c].process (t[c], dly);
@@ -206,7 +211,13 @@ public:
                 gs[c] = target + (gs[c] - target) * (target > gs[c] ? cas : crs);
                 grdb[c] = std::max (gf[c], gs[c]);
                 g[c] = dbToGain (-grdb[c]);
-                out[c] = cur.delta ? (1 - g[c]) * h[c] : x[c] + (g[c] - 1) * h[c];
+                const double kept = x[c] + (g[c] - 1) * h[c];
+                out[c] = cur.delta ? (1 - g[c]) * h[c] : kept;
+
+                const double di = mIn[c].process (x[c]), dk = mOut[c].process (kept);
+                pIn[c] = pIn[c] * cEnv + (1 - cEnv) * di * di;
+                pOut[c] = pOut[c] * cEnv + (1 - cEnv) * dk * dk;
+                real[c] = grdb[c] < 0.02 ? 0.0 : std::clamp (10.0 * std::log10 ((pIn[c] + 1e-15) / (pOut[c] + 1e-15)), 0.0, grdb[c]);
             }
             if (ms_) { const double m = out[0], s = out[1]; out[0] = m + s; out[1] = m - s; }
 
@@ -214,9 +225,10 @@ public:
                 io[c][i] = (float) (out[c] + bypassMix * (dry[c] - out[c]));
 
             lastGrDb = std::max (grdb[0], grdb[1]);
-            grMeter = std::max (lastGrDb, grMeter * meterFall);
-            grMax = std::max (grMax, lastGrDb);
-            grAcc[0] = std::max (grAcc[0], grdb[0]); grAcc[1] = std::max (grAcc[1], grdb[1]);
+            lastRealDb = std::max (real[0], real[1]);
+            grMeter = std::max (lastRealDb, grMeter * meterFall);
+            grMax = std::max (grMax, lastRealDb);
+            grAcc[0] = std::max (grAcc[0], real[0]); grAcc[1] = std::max (grAcc[1], real[1]);
         }
         grNowDb = (float) grMeter; grMaxDb = (float) grMax;
         grA = (float) grAcc[0]; grB = (float) grAcc[1]; grAcc[0] = grAcc[1] = 0;
@@ -233,23 +245,24 @@ private:
         if (o < -knee / 2) r = 0;
         else if (o < knee / 2) r = (o + knee / 2) * (o + knee / 2) / (2 * knee);
         else r = o;
-        return std::min (r * (1 - 1 / ratio), maxGr);
+        return std::min (r * (1 - 1 / ratio), mxg);
     }
 
     void design()
     {
         const Biquad d = shapeNow == 0 ? Biquad::highpass (freqNow, 0.7071, sr) : Biquad::bandpass (freqNow, 1.0, sr);
         const Biquad bp = Biquad::bandpass (freqNow, 1.0, sr);
-        for (int c = 0; c < 2; ++c) { det[c].setCoefs (d); bell[c].setCoefs (bp); shelf[c].design (freqNow, sr); }
+        for (int c = 0; c < 2; ++c) { det[c].setCoefs (d); mIn[c].setCoefs (d); mOut[c].setCoefs (d); bell[c].setCoefs (bp); shelf[c].design (freqNow, sr); }
     }
 
     double sr = 48000;
     Params cur;
     bool fresh = true;
     int la = 0, dly = 0, shapeNow = 0;
-    double freqNow = 6000, thr = -20, bypassMix = 0;
+    double freqNow = 6000, thr = -30, mxg = 6, bypassMix = 0;
     double cEnv = 0, caf = 0, crf = 0, cas = 0, crs = 0, cMix = 0, cThr = 0, meterFall = 0;
-    Biquad det[2], bell[2];
+    Biquad det[2], bell[2], mIn[2], mOut[2];
+    double pIn[2] {}, pOut[2] {};
     OnePoleHP shelf[2];
     double ms[2] {}, gf[2] {}, gs[2] {};
     Delay grDelay[2], sigDelay[6];

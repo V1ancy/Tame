@@ -43,7 +43,7 @@ static std::unique_ptr<tame::Engine> make (double sr, tame::Engine::Params p)
 int main (int argc, char** argv)
 {
     const double sr = 48000;
-    tame::Engine::Params p;
+    tame::Engine::Params p; p.threshold = -20; p.maxGrDb = 15;
 
     // 1. below threshold: output is the input, bit for bit
     {
@@ -122,6 +122,20 @@ int main (int argc, char** argv)
         auto ep = make (sr, b); auto& e = *ep; std::vector<double> gr; auto o = run (e, s, &gr);
         double mx = 0; for (double v : gr) mx = std::max (mx, v);
         check (mx > 2.0, "cloche 8 kHz : le souffle declenche la reduction (dB max)", mx);
+    }
+
+    // 7b. the maximum is respected, on the gain and on the sound; the meter tells what the sound really loses
+    for (double mx : { 1.0, 3.0, 6.0 }) for (int shape : { 0, 1 })
+    {
+        tame::Engine::Params q; q.threshold = -48; q.maxGrDb = mx; q.shape = shape;
+        auto ep = make (sr, q); auto& e = *ep;
+        Sig s { std::vector<float> (48000), std::vector<float> (48000) };
+        for (size_t i = 0; i < s.l.size(); ++i) s.l[i] = s.r[i] = (float) (0.3 * std::sin (2 * tame::pi * (shape ? 6000.0 : 14000.0) * i / sr));
+        std::vector<double> gr; auto o = run (e, s, &gr);
+        double top = 0; for (double v : gr) top = std::max (top, v);
+        const double lost = 20 * std::log10 (rms (s.l, 24000, 48000) / rms (o.l, 24000, 48000));
+        check (top <= mx + 1e-6 && lost <= mx + 0.01 && lost > 0.75 * mx, "reduction max respectee sur le son (dB perdus)", lost);
+        check (std::abs (e.lastRealDb - lost) < 0.05, "le compteur affiche ce que le son perd (ecart dB)", e.lastRealDb - lost);
     }
 
     // 8. stability: silence, denormals, NaN input

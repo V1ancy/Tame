@@ -16,7 +16,7 @@ pdfmetrics.registerFont(TTFont("BodyB", F + "DejaVuSans-Bold.ttf"))
 pdfmetrics.registerFont(TTFont("BodyI", F + "DejaVuSans-Oblique.ttf"))
 pdfmetrics.registerFontFamily("Body", normal="Body", bold="BodyB", italic="BodyI", boldItalic="BodyB")
 
-VERSION = "1.0"
+VERSION = "1.2"
 ACCENT = colors.HexColor("#a5631b")
 INK = colors.HexColor("#2a2927")
 GREY = colors.HexColor("#6b6863")
@@ -30,6 +30,10 @@ cell = ParagraphStyle("cell", parent=body, fontSize=9, leading=12, spaceAfter=0)
 cellb = ParagraphStyle("cellb", parent=cell, fontName="BodyB")
 note = ParagraphStyle("note", parent=body, fontSize=9.8, leading=14, backColor=LIGHT, borderPadding=(8, 10, 8, 10),
                       leftIndent=10, rightIndent=10, spaceBefore=6, spaceAfter=12)
+
+from reportlab.lib.utils import ImageReader
+_w, _h = ImageReader(os.path.join(HERE, "interface.png")).getSize()
+IMG_RATIO = _h / _w
 
 S = []
 P = lambda t, st=body: S.append(Paragraph(t, st))
@@ -99,7 +103,7 @@ P("<b>4.</b> Activez <b>Delta</b> : vous n'entendez plus que ce qui est retiré.
 P("<b>5.</b> Ajustez <b>Fréquence</b> selon ce qui gêne (5 à 8 kHz pour les sibilantes, 8 à 12 kHz pour les hats et les "
   "cymbales) et <b>Attaque</b> selon ce qu'il faut préserver.")
 S.append(Spacer(1, 6))
-S.append(Image(os.path.join(HERE, "interface.png"), width=170 * mm, height=170 * mm * 524 / 660))
+S.append(Image(os.path.join(HERE, "interface.png"), width=170 * mm, height=170 * mm * IMG_RATIO))
 P("L'interface de Tame, sur un programme avec kick, caisse claire et souffle.", small)
 
 # ------------------------------------------------------------------ 4
@@ -109,7 +113,7 @@ P("Détection", h2)
 P("Un filtre isole la zone surveillée : un passe-haut du deuxième ordre à la fréquence choisie en Shelf, une cloche d'une "
   "octave environ en Cloche. Son énergie est mesurée sur environ 3 ms : c'est l'énergie des aigus qui compte, pas la "
   "hauteur de leurs crêtes. Au-delà du seuil, la réduction suit un genou doux de 6 dB et un rapport de 8:1, plafonnés "
-  "à 15 dB. Le grave n'atteint jamais le détecteur : une 808 à pleine puissance ne déclenche rien.")
+  "à la <b>Réduction max</b> que vous fixez. Le grave n'atteint jamais le détecteur : une 808 à pleine puissance ne déclenche rien.")
 P("L'attaque préservée", h2)
 P("La réduction calculée n'est pas appliquée tout de suite : elle arrive après le délai réglé par <b>Attaque</b>. "
   "Pendant ces quelques millisecondes, l'attaque passe intacte ; ensuite, le sustain est baissé. Contrairement à une "
@@ -139,7 +143,8 @@ S.append(CondPageBreak(90 * mm))
 P("5. Référence des réglages", h1)
 table([
     ["Réglage", "Plage", "Rôle"],
-    ["Seuil", "−48 à 0 dB (défaut −20 dB)", "Niveau d'énergie des aigus à partir duquel la réduction commence. Double-clic : valeur par défaut."],
+    ["Seuil", "−48 à 0 dB (défaut −30 dB)", "Niveau d'énergie des aigus à partir duquel la réduction commence. Double-clic : valeur par défaut."],
+    ["Réduction max", "0,5 à 15 dB (défaut 6 dB)", "Les aigus ne sont jamais baissés de plus que cette valeur, même sur un passage très fort. En mastering : 2 à 4 dB."],
     ["Fréquence", "2 à 16 kHz (défaut 6 kHz)", "Début de la zone traitée (Shelf) ou son centre (Cloche)."],
     ["Attaque", "−5 à +20 ms (défaut +6 ms)", "En positif : délai avant la réduction, l'attaque passe intacte. À 0 : réaction immédiate. "
                                              "En négatif : anticipation, avec autant de latence (compensée par le DAW)."],
@@ -153,11 +158,11 @@ table([
 
 # ------------------------------------------------------------------ 6
 P("6. Lire l'indicateur de réduction", h1)
-P("Une colonne de 15 LED, une par dB, de 1 à 15 dB (la réduction maximale de Tame) : plus elle descend, plus les aigus "
+P("Une colonne de 15 LED, une par dB, de 1 à 15 dB : plus elle descend, plus les aigus "
   "sont réduits. Les LED passent au rouge au-delà de 9 dB. La LED entourée garde la plus forte réduction atteinte. "
   "En mode Lié, une seule colonne (L+R) ; en M/S, une colonne pour le centre (MID) et une pour les côtés (SIDE) ; "
   "en Side seul, seule la colonne SIDE.")
-P("À droite, la <b>Réduction</b> en cours, le <b>Max</b> atteint depuis l'ouverture (un clic le remet à zéro, ainsi que la "
+P("La réduction affichée est mesurée sur le son lui-même : ce que les aigus perdent vraiment. À droite, la valeur <b>instantanée</b>, le <b>max</b> atteint depuis l'ouverture (un clic le remet à zéro, ainsi que la "
   "LED entourée) et la <b>Latence</b>, qui n'apparaît qu'en anticipation.")
 
 # ------------------------------------------------------------------ 7
@@ -176,11 +181,11 @@ S.append(CondPageBreak(70 * mm))
 P("8. Presets d'usine", h1)
 table([
     ["Preset", "Réglages", "Usage"],
-    ["Défaut", "Seuil −20 dB, 6 kHz, +6 ms, Shelf, Lié", "Point de départ en mastering."],
-    ["Master doux", "Seuil −16 dB, 7 kHz, +8 ms", "Juste les passages vraiment trop brillants."],
-    ["Sibilantes voix", "Seuil −24 dB, 7 kHz, 0 ms, Cloche", "Sibilantes attrapées dès le début, air au-dessus intact."],
-    ["Hats et cymbales", "Seuil −22 dB, 9 kHz, +10 ms", "Queues de cymbales et hats denses, attaques préservées."],
-    ["Vinyle (side)", "Seuil −24 dB, 5 kHz, −2 ms, Side seul", "Version vinyle : aigus stéréo contenus, centre intact."],
+    ["Défaut", "Seuil −30 dB, max 6 dB, 6 kHz, +6 ms, Shelf, Lié", "Point de départ en mastering."],
+    ["Master doux", "Seuil −32 dB, max 3 dB, 6 kHz, +8 ms", "Juste les passages vraiment trop brillants."],
+    ["Sibilantes voix", "Seuil −30 dB, max 9 dB, 7 kHz, 0 ms, Cloche", "Sibilantes attrapées dès le début, air au-dessus intact."],
+    ["Hats et cymbales", "Seuil −34 dB, max 6 dB, 8 kHz, +10 ms", "Queues de cymbales et hats denses, attaques préservées."],
+    ["Vinyle (side)", "Seuil −36 dB, max 9 dB, 5 kHz, −2 ms, Side seul", "Version vinyle : aigus stéréo contenus, centre intact."],
 ], [36 * mm, 66 * mm, 68 * mm])
 P("Le seuil dépend du niveau des aigus de votre master : ajustez-le toujours avec les LED de réduction et le Delta.", small)
 
@@ -193,7 +198,7 @@ table([
     ["Canaux", "Stéréo (Lié, M/S, Side seul)"],
     ["Latence", "Aucune. En anticipation : la valeur réglée (5 ms maximum), annoncée au DAW qui la compense."],
     ["Détection", "Passe-haut du 2e ordre (Shelf) ou passe-bande Q 1 (Cloche), énergie moyenne sur 3 ms"],
-    ["Courbe", "Genou doux de 6 dB, rapport 8:1, réduction maximale 15 dB"],
+    ["Courbe", "Genou doux de 6 dB, rapport 8:1, réduction maximale réglable de 0,5 à 15 dB"],
     ["Temps", "Délai d'attaque 0 à 20 ms ; au-delà de 4 dB demandés, application immédiate ; relâchement double (40 ms / 400 ms)"],
     ["Égaliseur", "Forme de correction y = x + (g − 1)·H(x) ; Shelf du 1er ordre complémentaire exact, Cloche Q 1 ; phase minimale"],
     ["Sous le seuil", "Sortie identique à l'entrée au bit près"],
@@ -214,7 +219,7 @@ P("<b>Les sibilantes passent encore au début.</b> Passez l'attaque à 0, voire 
 P("<b>Ça pompe dans les aigus.</b> Sur un passage très dense, la réduction peut suivre le rythme des hats. Remontez légèrement "
   "le seuil ou montez la fréquence pour viser seulement le haut des cymbales.")
 P("<b>Pourquoi pas de réglage de relâchement ni de rapport ?</b> Le relâchement s'adapte seul au programme et le rapport est "
-  "fixé pour un comportement de limiteur : trois boutons suffisent à couvrir le mastering.")
+  "fixé pour un comportement de limiteur : quatre boutons suffisent à couvrir le mastering.")
 S.append(Spacer(1, 16))
 P("Tame " + VERSION + " — Dietcoke audio, Bruxelles.", small)
 
